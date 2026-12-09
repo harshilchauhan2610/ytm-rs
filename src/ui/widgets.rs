@@ -12,7 +12,7 @@ use crate::ytm::SongRating;
 /// looks past the edge of a thin target on a higher layer (the progress line's, just above
 /// the player bar), so whatever's under it would light up as if pointed at.
 pub fn pointer_on(resp: &Response) -> bool {
-    resp.contains_pointer() && resp.ctx.input(|i| i.pointer.latest_pos()).and_then(|p| resp.ctx.layer_id_at(p)).is_none_or(|l| l == resp.layer_id)
+    super::mobile::hover(resp.contains_pointer()) && resp.ctx.input(|i| i.pointer.latest_pos()).and_then(|p| resp.ctx.layer_id_at(p)).is_none_or(|l| l == resp.layer_id)
 }
 
 pub fn named(resp: Response, name: &str) -> Response {
@@ -519,9 +519,9 @@ pub fn icon_button_turning(ui: &mut Ui, glyph: char, size: f32, name: &str, acti
     let d = size + 16.0;
     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(d), Sense::click());
     let resp = named(resp, name).on_hover_text(name).on_hover_cursor(egui::CursorIcon::PointingHand);
-    let h = theme::anim_bool(ui.ctx(), resp.id.with("h"), resp.hovered(), 0.15);
+    let h = theme::anim_bool(ui.ctx(), resp.id.with("h"), super::mobile::hover(resp.hovered()), 0.15);
     let c = &crate::preset::active().app.controls;
-    let turned = hover.map_or(0.0, |_| theme::anim_bool(ui.ctx(), resp.id.with("turn"), resp.hovered(), 0.3));
+    let turned = hover.map_or(0.0, |_| theme::anim_bool(ui.ctx(), resp.id.with("turn"), super::mobile::hover(resp.hovered()), 0.3));
     let [grow, degrees] = hover.map_or([1.0, 0.0], |[s, a]| [1.0 + (s - 1.0) * turned, a * turned]);
     if h > 0.0 {
         ui.painter().circle_filled(rect.center(), d / 2.0 * grow, theme::glass(0.10 * h));
@@ -582,7 +582,7 @@ fn pill_button(ui: &mut Ui, label: &str, glyph: Option<char>, primary: bool, lab
     let (rect, resp) = ui.allocate_exact_size(vec2(width, 38.0), Sense::click());
     let resp = named(resp, label).on_hover_cursor(egui::CursorIcon::PointingHand);
     let gesture = unlike.map(|target| super::ratings::like_gesture(ui, &resp, target, true, None));
-    let h = theme::anim_bool(ui.ctx(), resp.id.with("h"), resp.hovered(), 0.15);
+    let h = theme::anim_bool(ui.ctx(), resp.id.with("h"), super::mobile::hover(resp.hovered()), 0.15);
     let c = &crate::preset::active().app.controls;
     let accent = ui.ctx().data(|d| d.get_temp::<Color32>(egui::Id::unique("accent"))).unwrap_or(theme::RED);
     let (fill, fg) = if primary && c.accent_primary {
@@ -647,7 +647,7 @@ pub fn chip_at_least(ui: &mut Ui, label: &str, selected: bool, width: f32) -> Re
     let text = ui.painter().layout_no_wrap(label.to_owned(), theme::weighted(weight, 13.5), Color32::PLACEHOLDER);
     let (rect, resp) = ui.allocate_exact_size(vec2((text.size().x + 28.0).max(width), chips.height), Sense::click());
     let resp = named(resp, label).on_hover_cursor(egui::CursorIcon::PointingHand);
-    let h = theme::anim_bool(ui.ctx(), resp.id.with("h"), resp.hovered(), 0.15);
+    let h = theme::anim_bool(ui.ctx(), resp.id.with("h"), super::mobile::hover(resp.hovered()), 0.15);
     let s = theme::anim_bool(ui.ctx(), resp.id.with("s"), selected, 0.2);
     use crate::preset::ChipStyle;
     let look = crate::preset::active();
@@ -702,7 +702,7 @@ pub fn default_chip(ui: &mut Ui, label: &str, selected: bool) -> Response {
     let text = ui.painter().layout_no_wrap(label.to_owned(), theme::semibold(13.5), Color32::PLACEHOLDER);
     let (rect, resp) = ui.allocate_exact_size(vec2(text.size().x + 28.0, 34.0), Sense::click());
     let resp = named(resp, label).on_hover_cursor(egui::CursorIcon::PointingHand);
-    let h = theme::anim_bool(ui.ctx(), resp.id.with("h"), resp.hovered(), 0.15);
+    let h = theme::anim_bool(ui.ctx(), resp.id.with("h"), super::mobile::hover(resp.hovered()), 0.15);
     let s = theme::anim_bool(ui.ctx(), resp.id.with("s"), selected, 0.2);
     let radius = (look.chrome.radius * 0.55).clamp(4.0, 17.0);
     let off_fill = Color32::from_white_alpha(((0.09 + 0.06 * h) * 255.0) as u8);
@@ -1065,11 +1065,19 @@ pub fn card_menu_contents(ui: &mut Ui, c: &Card, liked: bool, pin: Option<bool>,
             }
             if super::actions::shareable(t) {
                 menu_divider(ui);
-                if menu_action(ui, None, crate::tr!("ui-copy-link")) {
+                if menu_action(ui, None, share_label()) {
                     acts.push(Action::Share(t.clone()));
                 }
             }
         }
+    }
+}
+
+fn share_label() -> &'static str {
+    if cfg!(target_os = "android") {
+        crate::tr!("ui-share")
+    } else {
+        crate::tr!("ui-copy-link")
     }
 }
 
@@ -1303,7 +1311,7 @@ pub fn song_actions(ui: &mut Ui, t: &Track, album: Option<&str>, liked: bool, re
     {
         acts.push(Action::SaveToLibrary(Target::Song(t.clone()), !saved));
     }
-    if menu_action(ui, None, crate::tr!("ui-copy-link")) {
+    if menu_action(ui, None, share_label()) {
         acts.push(Action::Share(Target::Song(t.clone())));
     }
     match crate::downloads::file_for(t) {
@@ -1376,7 +1384,7 @@ pub fn song_action_icons(ui: &mut Ui, t: &Track, liked: bool, acts: &mut Vec<Act
         if icon(ui, icon::LIST_PLUS, crate::tr!("ui-add-playlist")) {
             acts.push(Action::AddToPlaylist(vec![t.clone()]));
         }
-        if icon(ui, icon::LINK, crate::tr!("ui-copy-link")) {
+        if icon(ui, icon::LINK, share_label()) {
             acts.push(Action::Share(Target::Song(t.clone())));
         }
         match crate::downloads::file_for(t) {
@@ -1385,6 +1393,8 @@ pub fn song_action_icons(ui: &mut Ui, t: &Track, liked: bool, acts: &mut Vec<Act
                     crate::downloads::show_file(&path);
                 }
             }
+            // No downloads in the Android build.
+            None if cfg!(target_os = "android") => {}
             None => {
                 if icon(ui, icon::DOWNLOAD, crate::tr!("settings-download")) {
                     acts.push(Action::Download(t.clone()));
@@ -2077,7 +2087,8 @@ pub fn shelf_header_menu(ui: &mut Ui, title: &str, strap: Option<&str>, strap_th
             ui.add_space(4.0);
         }
         // The buttons' room (each 34 wide) is kept free, so a long title wraps before it.
-        let buttons = 2 * usize::from(arrows.is_some()) + usize::from(hide.is_some());
+        let show_arrows = arrows.filter(|_| !super::mobile::phone(ui.ctx()));
+        let buttons = 2 * usize::from(show_arrows.is_some()) + usize::from(hide.is_some());
         let room = buttons as f32 * (34.0 + ui.spacing().item_spacing.x);
         ui.vertical(|ui| {
             ui.set_max_width((ui.available_width() - room).max(40.0));
@@ -2086,7 +2097,7 @@ pub fn shelf_header_menu(ui: &mut Ui, title: &str, strap: Option<&str>, strap_th
             }
             ui.label(egui::RichText::new(title).font(theme::weighted(look.heading_weight, look.heading_px)).extra_letter_spacing(look.heading_tracking_em * look.heading_px).color(theme::text()));
         });
-        if arrows.is_some() || hide.is_some() {
+        if show_arrows.is_some() || hide.is_some() {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if let Some(hide) = hide {
                     // Keyed by the title, so a menu left open closes when a refreshed Home puts
@@ -2102,7 +2113,7 @@ pub fn shelf_header_menu(ui: &mut Ui, title: &str, strap: Option<&str>, strap_th
                         });
                     });
                 }
-                let Some((left, right)) = arrows else { return };
+                let Some((left, right)) = show_arrows else { return };
                 ui.scope(|ui| {
                     if !left && !right {
                         // They keep their room, or the page would shift as they come and go.
@@ -2158,7 +2169,7 @@ pub fn shelf_arrows(ui: &Ui, id: &str, more: bool) -> (bool, bool) {
 
 /// Horizontal scroller that animates between aligned pages of cards or song columns.
 pub fn h_scroll<R>(ui: &mut Ui, id: &str, nudge: i32, count: usize, item_width: f32, gap: f32, add: impl FnOnce(&mut Ui) -> R) -> (R, bool) {
-    let sid = egui::Id::unique(("hscroll", id));
+    let sid = super::mobile::carousel_id(ui.ctx(), egui::Id::unique(("hscroll", id)));
     let anim_id = sid.with("anim");
     // ScrollArea hashes its id_salt once more. Read that same ID, or left clicks
     // always appear to start from zero.

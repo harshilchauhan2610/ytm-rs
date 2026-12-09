@@ -60,7 +60,7 @@ fn command(target: &OsStr, original: Option<&Original>) -> Command {
 }
 
 /// Open a link or a path with the desktop's opener.
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 pub fn url(target: impl AsRef<OsStr>) -> std::io::Result<()> {
     use std::process::Stdio;
     let original = Original::from_env(|k| std::env::var_os(k));
@@ -70,6 +70,18 @@ pub fn url(target: impl AsRef<OsStr>) -> std::io::Result<()> {
         let _ = child.wait();
     });
     Ok(())
+}
+
+/// Android: hand http(s) URLs to Android's browser intent.
+#[cfg(target_os = "android")]
+pub fn url(target: impl AsRef<OsStr>) -> std::io::Result<()> {
+    let s = target.as_ref().to_string_lossy();
+    if s.starts_with("https://") || s.starts_with("http://") {
+        crate::android::open_url(&s);
+        Ok(())
+    } else {
+        Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "opening local files is unavailable on Android"))
+    }
 }
 
 /// Linux: links egui was asked to open (`ctx.open_url`, hyperlinks) are opened here, with

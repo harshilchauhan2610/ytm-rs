@@ -1,0 +1,7 @@
+.gradle/
+build/
+local.properties
+# Built by build.sh / build.ps1 from the Rust crate.
+app/src/*/jniLibs/
+# The release key's location and passwords (the key itself lives outside the repo).
+keystore.properties

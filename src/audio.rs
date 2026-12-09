@@ -1201,6 +1201,15 @@ impl Output {
         self.connecting = None;
     }
 
+    /// Lets the device go while nothing plays: a phone's output stream keeps a thread
+    /// busy feeding it silence. `Start` and `Resume` open it again.
+    fn close_on_phone(&mut self) {
+        if cfg!(target_os = "android") {
+            self.close();
+            self.device = None;
+        }
+    }
+
     /// Whether the speakers in use pause themselves: see `destination::Stream::pauses`.
     fn pauses(&self) -> bool {
         self.remote.as_ref().is_some_and(destination::Stream::pauses)
@@ -1358,10 +1367,17 @@ impl Output {
         let default_channels = device.default_output_config().map(|c| c.channels()).unwrap_or(2);
         let wanted = output_channels(default_channels);
         let capped = wanted != default_channels;
+        // A phone's audio thread wakes for every buffer: twice rodio's ~43 ms halves that,
+        // and music needs no low latency (the position allows for it, `latency_ms`).
+        let open_sink = |builder: DeviceSinkBuilder| {
+            #[cfg(target_os = "android")]
+            let builder = builder.with_buffer_size(rodio::cpal::BufferSize::Fixed(4096));
+            builder.with_error_callback(on_error.clone()).open_sink_or_fallback()
+        };
         let stereo_sink = if capped {
             std::num::NonZero::new(wanted)
                 .and_then(|n| DeviceSinkBuilder::from_device(device.clone()).ok().map(|b| b.with_channels(n)))
-                .and_then(|b| b.with_error_callback(on_error.clone()).open_sink_or_fallback().ok())
+                .and_then(|b| open_sink(b).ok())
                 .filter(|s| s.config().channel_count().get() == wanted)
         } else {
             None
@@ -1371,7 +1387,7 @@ impl Output {
         }
         let opened = match stereo_sink {
             Some(s) => Ok(s),
-            None => DeviceSinkBuilder::from_device(device).and_then(|b| b.with_error_callback(on_error).open_sink_or_fallback()),
+            None => DeviceSinkBuilder::from_device(device).and_then(open_sink),
         };
         let sink = match opened {
             Ok(s) => s,
@@ -2412,6 +2428,7 @@ fn run(
                     pause_at = None;
                     player.pause();
                     fading.iter().for_each(|f| f.player.pause());
+                    output.close_on_phone();
                     status.playing.store(false, Ordering::Relaxed);
                     wake();
                 }
@@ -2502,6 +2519,7 @@ fn run(
             status.silence();
             player.pause();
             fading.iter().for_each(|f| f.player.pause());
+            output.close_on_phone();
             // A speaker would otherwise play on for its buffer's length: it stops now, and
             // playing again goes back to what it last played.
             if output.remote.is_some() && !output.pauses() && current != 0 {
