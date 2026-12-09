@@ -1194,7 +1194,8 @@ pub fn top_bar(app: &mut App, ui: &mut Ui) -> Rect {
         ui.add_space((36.0 + ui.spacing().item_spacing.x) * sidebar_collapse(app, ui.ctx()));
         // A phone has Back, and pulls nothing to refresh: just the box.
         let phone = super::mobile::phone(ui.ctx());
-        if !phone && icon_button(ui, icon::CHEVRON_LEFT, 20.0, crate::tr!("nav-back"), false).clicked() {
+        let back = (!phone).then(|| icon_button(ui, icon::CHEVRON_LEFT, 20.0, crate::tr!("nav-back"), false));
+        if back.as_ref().is_some_and(|b| b.clicked()) {
             app.nav_back(ui.ctx());
         }
         if !phone && icon_button(ui, icon::CHEVRON_RIGHT, 20.0, crate::tr!("nav-forward"), false).clicked() {
@@ -1392,7 +1393,7 @@ pub fn top_bar(app: &mut App, ui: &mut Ui) -> Rect {
                 widgets::loader(ui);
             }
         });
-        back.rect
+        back.map_or(Rect::NOTHING, |b| b.rect)
     }).inner
 }
 

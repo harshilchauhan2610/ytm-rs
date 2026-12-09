@@ -230,8 +230,8 @@ fn controls(app: &mut App, ui: &mut Ui, r: Rect, now: f64) {
     }
 
     let time_y = bar.bottom() + 4.0;
-    ui.painter().text(pos2(r.left(), time_y), Align2::LEFT_TOP, fmt_time(pos), theme::regular(12.0), theme::text_dim());
-    ui.painter().text(pos2(r.right(), time_y), Align2::RIGHT_TOP, fmt_time(total), theme::regular(12.0), theme::text_dim());
+    ui.painter().text(pos2(r.left(), time_y), Align2::LEFT_TOP, fmt_time(pos.max(0.0) as u32), theme::regular(12.0), theme::text_dim());
+    ui.painter().text(pos2(r.right(), time_y), Align2::RIGHT_TOP, fmt_time(total.max(0.0) as u32), theme::regular(12.0), theme::text_dim());
 
     // Transport: shuffle, prev, play/pause, next, repeat.
     let y = time_y + 44.0;
@@ -298,14 +298,15 @@ fn controls(app: &mut App, ui: &mut Ui, r: Rect, now: f64) {
         }
     };
     tab_btn(ui, r.left() + 60.0, Align2::LEFT_CENTER, icon::LIST_MUSIC, crate::tr!("player-up-next"), NpTab::UpNext);
-    tab_btn(ui, r.right() - 60.0, Align2::RIGHT_CENTER, icon::MESSAGE_SQUARE_QUOTE, crate::tr!("nav-lyrics"), NpTab::Lyrics);
+    tab_btn(ui, r.right() - 60.0, Align2::RIGHT_CENTER, icon::MIC_VOCAL, crate::tr!("nav-lyrics"), NpTab::Lyrics);
 
     // Heart beside them, centred.
     let liked = app.heard_liked();
     let heard_id = app.playing_track().map(|t| t.id.clone()).unwrap_or_default();
     let heart_box = Rect::from_center_size(pos2(cx, row_y), Vec2::splat(44.0));
     let heart = named(ui.interact(heart_box, egui::Id::unique("mobile-np-like"), Sense::click()), crate::tr!("ui-like"));
-    icon_at(ui, heart_box.center(), if liked { icon::HEART_FILLED } else { icon::HEART }, 20.0, if liked { accent } else { theme::text_dim() });
+    let heart_color = if liked { accent } else { theme::text_dim() };
+    widgets::heart(ui, heart_box.center(), 20.0, if liked { 1.0 } else { 0.0 }, heart_color, accent);
     if heart.clicked() && !heard_id.is_empty() {
         // Same target as the desktop heart: `playing_track`, so a video switched to its
         // studio track rates that track.
@@ -322,8 +323,16 @@ pub(super) fn np_cover(app: &mut App, ui: &mut Ui, col: Rect, track: &crate::mod
     let cs = &app.look().cover;
     let w = (col.width() - 16.0).min(col.height() - 96.0).clamp(160.0, 380.0);
     let art = Rect::from_center_size(pos2(col.center().x, col.top() + (col.height() - 80.0) / 2.0), Vec2::splat(w));
-    if let Some([sy, blur, alpha]) = cs.shadow {
-        widgets::soft_shadow(ui, art.translate(vec2(0.0, sy)), cs.radius, blur, alpha);
+    if cs.shadow > 0.0 {
+        let r = cs.radius.min(255.0);
+        if cs.shadow_offset != 0.0 {
+            widgets::soft_shadow_placed(ui, art.translate(vec2(0.0, cs.shadow_offset)), r, cs.shadow_blur, cs.shadow.min(1.0));
+        } else {
+            widgets::soft_shadow(ui, art, r, cs.shadow_blur, cs.shadow.min(1.0));
+        }
+        for [y, blur, a] in [cs.shadow2, cs.shadow3, cs.shadow4, cs.shadow5].into_iter().flatten() {
+            widgets::soft_shadow_placed(ui, art.translate(vec2(0.0, y)), r, blur, a);
+        }
     }
     paint_cover(ui, art, &track.thumbs, cs.radius, 1.0);
 
@@ -363,7 +372,7 @@ fn play_button(app: &App, ui: &mut Ui, r: Rect, glyph_r: f32, now: f64) -> egui:
     let playing = app.playing();
     let accent = app.accent_color();
     let (fill, glyph) = if app.accent_controls {
-        (theme::lerp_color(Color32::WHITE, accent, if playing { 1.0 } else { 0.85 }), theme::on_accent(accent))
+        (theme::lerp_color(Color32::WHITE, accent, if playing { 1.0 } else { 0.85 }), theme::on_fill(accent))
     } else {
         (Color32::WHITE, Color32::BLACK)
     };
