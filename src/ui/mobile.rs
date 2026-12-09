@@ -237,7 +237,7 @@ fn controls(app: &mut App, ui: &mut Ui, r: Rect, now: f64) {
     let y = time_y + 44.0;
     let cx = r.center().x;
     let play = Rect::from_center_size(pos2(cx, y), Vec2::splat(64.0));
-    let mut btn = |x: f32, glyph: char, size: f32, name: &str, on: bool| -> bool {
+    let btn = |ui: &mut Ui, x: f32, glyph: char, size: f32, name: &str, on: bool| -> bool {
         let b = Rect::from_center_size(pos2(x, y), Vec2::splat(44.0));
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(b));
         widgets::icon_button(&mut child, glyph, size, name, on).clicked()
@@ -245,16 +245,16 @@ fn controls(app: &mut App, ui: &mut Ui, r: Rect, now: f64) {
     let spread = (r.width() / 2.0 - 24.0).min(136.0);
     let inner_d = spread * 0.52;
     let shuffled = app.queue.shuffled();
-    if btn(cx - spread, icon::SHUFFLE, 20.0, crate::tr!("player-shuffle"), shuffled) {
+    if btn(ui, cx - spread, icon::SHUFFLE, 20.0, crate::tr!("player-shuffle"), shuffled) {
         app.toggle_shuffle();
     }
-    if btn(cx - inner_d, icon::SKIP_BACK, 28.0, crate::tr!("ui-previous"), false) {
+    if btn(ui, cx - inner_d, icon::SKIP_BACK, 28.0, crate::tr!("ui-previous"), false) {
         app.prev();
     }
     if play_button(app, ui, play, 26.0, now).clicked() {
         app.toggle();
     }
-    if btn(cx + inner_d, icon::SKIP_FORWARD, 28.0, crate::tr!("ui-next"), false) {
+    if btn(ui, cx + inner_d, icon::SKIP_FORWARD, 28.0, crate::tr!("ui-next"), false) {
         app.next();
     }
     let (rep_icon, rep_on) = match app.queue.repeat {
@@ -262,7 +262,7 @@ fn controls(app: &mut App, ui: &mut Ui, r: Rect, now: f64) {
         Repeat::All => (icon::REPEAT, true),
         Repeat::One => (icon::REPEAT_1, true),
     };
-    if btn(cx + spread, rep_icon, 20.0, crate::tr!("player-repeat"), rep_on) {
+    if btn(ui, cx + spread, rep_icon, 20.0, crate::tr!("player-repeat"), rep_on) {
         app.queue.repeat = match app.queue.repeat {
             Repeat::Off => Repeat::All,
             Repeat::All => Repeat::One,
@@ -273,7 +273,7 @@ fn controls(app: &mut App, ui: &mut Ui, r: Rect, now: f64) {
     // Bottom row: Up next | Lyrics. Tapping either switches between them and the artwork.
     let no_lyrics = app.no_lyrics();
     let row_y = y + 66.0;
-    let tab_btn = |ui: &mut Ui, x: f32, align: Align2, glyph: char, label: &str, tab: NpTab| {
+    let mut tab_btn = |ui: &mut Ui, x: f32, align: Align2, glyph: char, label: &str, tab: NpTab| {
         let on = app.np_tab == tab && !(tab == NpTab::Lyrics && no_lyrics);
         let enabled = !(tab == NpTab::Lyrics && no_lyrics);
         let color = if !enabled {
